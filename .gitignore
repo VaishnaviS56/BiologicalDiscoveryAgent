@@ -10,6 +10,7 @@ string_full_graph.pkl
 *.tsv
 *.xlsx
 *.jsonl
+*.txt
 .pytest_cache/
 .mypy_cache/
 node_modules/
@@ -18,6 +19,8 @@ backend/data/
 # Ignore everything inside the GEA directory
 GEA/*
 tests/*
+9606.protein.info.v12.0.txt/*
+9606.protein.links.v12.0.min900.txt/*
 
 # Allow Git to look inside subdirectories of GEA
 !GEA/**/

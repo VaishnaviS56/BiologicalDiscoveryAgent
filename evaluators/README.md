@@ -171,3 +171,12 @@ those local `.xlsx` files directly without calling LangSmith:
 ```powershell
 .\.venv\Scripts\python.exe -m evaluators.download_annotation_queue_excel --format csv --from-xlsx evaluators\annotation_queue_part_001.xlsx evaluators\annotation_queue_part_002.xlsx evaluators\annotation_queue_part_003.xlsx evaluators\annotation_queue_part_004.xlsx evaluators\annotation_queue_part_005.xlsx evaluators\annotation_queue_part_006.xlsx evaluators\annotation_queue_part_007.xlsx evaluators\annotation_queue_part_008.xlsx --output evaluators\annotation_queue_review.csv
 ```
+
+python evaluators\extract_quality_metrics.py evaluators\quality_single_results_gemini.csv
+python evaluators\extract_quality_answers.py --file evaluators\quality_multi_results_gemini.csv
+python evaluators\calculate_quality_accuracy_metrics.py --summary-output evaluators\accuracy_quality_summary.csv
+
+python -m evaluators.download_traces --project-prefix target-discovery --file-prefix evaluators\eval_traces --include-child-runs
+python evaluators\repair_multiturn_tool_history.py evaluators\quality_multiple_results_gemma.csv --trace-files evaluators\eval_traces_*.jsonl
+
+

@@ -8,19 +8,26 @@ from typing import Any, Iterable, List, Set
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langsmith import Client
 
+try:
+    from evaluators.tool_metrics import TOOL_NAME_ALIASES, coerce_tool_name, valid_tool_name
+except ModuleNotFoundError:
+    from tool_metrics import TOOL_NAME_ALIASES, coerce_tool_name, valid_tool_name  # type: ignore[no-redef]
+
 
 SINGLE_TURN_DATASET = "TargetDiscovery-SingleTurn"
 MULTI_TURN_DATASET = "TargetDiscovery-MultiTurn"
+# SINGLE_TURN_DATASET = "DEG-SingleTurn"
+# MULTI_TURN_DATASET = "DEG-MultiTurn"
 DEFAULT_RESULTS_FILE = Path(__file__).with_name("langsmith_results.txt")
 
 
 def _coerce_tool_name(value: Any) -> str:
-    return str(value or "").strip().strip('"').strip("'")
+    return coerce_tool_name(value)
 
 
 def _normalize_tools(tools: List[str]) -> Set[str]:
     """Convert a tool list to a clean set."""
-    return {_coerce_tool_name(tool) for tool in tools or [] if _coerce_tool_name(tool)}
+    return {valid_tool_name(tool) for tool in tools or [] if valid_tool_name(tool)}
 
 
 def _normalize_tool_groups(groups: Iterable[Iterable[str]] | None) -> list[set[str]]:
@@ -174,14 +181,15 @@ def tool_ordering_score(
     ):
         return 1
 
+    canonical_called = [name for tool in called_tools if (name := valid_tool_name(tool))]
     current_position = -1
     for required_tool in required_tools:
-        tool = _coerce_tool_name(required_tool)
+        tool = valid_tool_name(required_tool)
         if not tool:
             continue
         found = False
-        for idx in range(current_position + 1, len(called_tools)):
-            if called_tools[idx] == tool:
+        for idx in range(current_position + 1, len(canonical_called)):
+            if canonical_called[idx] == tool:
                 current_position = idx
                 found = True
                 break

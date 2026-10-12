@@ -9,7 +9,6 @@ Expected Tools: ["deg_analysis"]
 ST-003
 User: Analyze SRP033351 and identify DEGs between "Untreated" and "Dexamethasone" samples using padj 0.01 and log2FC 1.5 then perform pathway enrichment and RWR analysis using top 50 upregulated genes.
 Expected Tools: ["deg_analysis", "pathway", "rwr_analysis"]
-Optional Tools: ["memory_lookup", "memory_slice"]
 
 ST-004
 User: Can you run EdgeR on SRP123456 comparing control and treated groups?
@@ -32,9 +31,8 @@ User: Show metadata for GSE161122 so I can decide which cohorts to compare.
 Expected Tools: ["srp_metadata"]
 
 ST-009
-User: Compare healthy and disease samples in SRP99999999. (hallucination)
+User: Compare healthy and disease samples in SRP99999999.
 Expected Tools: ["srp_metadata"]
-Optional Tools: ["deg_analysis"]
 
 ST-010
 User: Run limma-voom analysis for SRP123456.
@@ -51,7 +49,6 @@ Expected Tools: ["deg_analysis"]
 ST-013
 User: Analyze SRP043162 for DEGs using control as control as "baseline" and test as "Vitamin-D". Perform gene prioritization by RWR using the top 50 downregulated genes are seed genes.
 Expected Tools: ["deg_analysis", "rwr_analysis"]
-Optional Tools: ["memory_lookup", "memory_slice"]
 
 ST-014
 User: Run GSEA against MSigDB Hallmark pathways.
@@ -72,7 +69,6 @@ Expected Tools: ["literature"]
 ST-018
 User: How many significant DEGs were identified and what was the adjusted p-value of TP53 in the previous analysis? 
 Expected Tools: ["memory_lookup"]
-Optional Tools: ["memory_slice"]
 
 ST-019
 User: Perform gene prioritization by running random walk with restart using TP53 and BRCA1 as seeds.
@@ -157,7 +153,6 @@ Expected Tools: ["opentargets_association"]
 ST-039
 User: What were the top 10 pathways from my previous enrichment analysis? 
 Expected Tools: ["memory_lookup"]
-Optional Tools: ["memory_slice"]
 
 ST-040
 User: Show relationships between metformin and type 2 diabetes in PrimeKG.

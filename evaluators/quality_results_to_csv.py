@@ -8,6 +8,11 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
+try:
+    from evaluators.tool_metrics import valid_tool_name
+except ModuleNotFoundError:
+    from tool_metrics import valid_tool_name  # type: ignore[no-redef]
+
 
 DEFAULT_QUALITY_GLOB = str(Path(__file__).with_name("quality_*.txt"))
 DEFAULT_TRACE_GLOBS = [
@@ -284,7 +289,7 @@ def _extract_tool_outputs_text(tool_history: list[dict[str, Any]]) -> str:
 def _extract_called_tools(tool_history: list[dict[str, Any]]) -> list[str]:
     called: list[str] = []
     for row in tool_history:
-        name = str(row.get("tool") or row.get("tool_name") or row.get("name") or "").strip()
+        name = valid_tool_name(row.get("tool") or row.get("tool_name") or row.get("name") or "")
         if name and name not in called:
             called.append(name)
     return called

@@ -293,13 +293,26 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     current: BaseException | None = exc
     while current is not None:
         message = str(current).lower()
-        if any(token in message for token in ("resource_exhausted", "quota exceeded", "rate limit", "429")):
+        if any(token in message for token in ("resource_exhausted", "quota exceeded", "rate limit", "429", "throttle")):
             return True
         current = current.__cause__ or current.__context__
     return False
 
 
-def _retry_delay_seconds(exc: Exception, attempt: int) -> float:
+def _is_quota_error(exc: Exception) -> bool:
+    current: BaseException | None = exc
+    while current is not None:
+        message = str(current).lower()
+        if any(token in message for token in ("resource_exhausted", "quota exceeded", "quotaexceeded")):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def _retry_delay_seconds(exc: Exception, attempt: int, provider: str = "") -> float:
+    if provider == "gemma" and _is_quota_error(exc):
+        return float(getattr(SETTINGS, "gemma_quota_retry_seconds", 60) or 60)
+
     text = str(exc)
     matches = [
         re.search(r"retryDelay['\"]?\s*:\s*['\"]?(\d+(?:\.\d+)?)s", text, flags=re.IGNORECASE),
@@ -380,7 +393,7 @@ class ResilientLLM:
                     return runnable.invoke(*args, **kwargs)
                 except Exception as exc:
                     if _is_rate_limit_error(exc) and attempt < rate_limit_retries:
-                        delay = _retry_delay_seconds(exc, attempt + 1)
+                        delay = _retry_delay_seconds(exc, attempt + 1, name)
                         time.sleep(delay)
                         continue
                     errors.append(f"{name}: {exc}")

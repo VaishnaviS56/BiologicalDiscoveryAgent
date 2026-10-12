@@ -264,7 +264,6 @@ User: Run RWR on TP53.
 User: Visualize the resulting network.
 User: Which genes overlap with my DEG results?
 Expected Tools: ["rwr_analysis", "visualize", "memory_lookup"]
-Optional Tools: ["memory_slice"]
 
 MT-050
 User: Run DEG on SRP033351 using control as "Untreated" and test as "Dexamethasone".

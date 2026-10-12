@@ -91,6 +91,7 @@ def download_project_traces(
     file_prefix: str,
     chunk_size: int = 1000,
     root_only: bool = True,
+    skip_existing: bool = False,
 ) -> list[Path]:
     saved_paths: list[Path] = []
     chunk: list[Any] = []
@@ -107,17 +108,23 @@ def download_project_traces(
 
         if len(chunk) >= chunk_size:
             path = _chunk_path(file_prefix, project_name, chunk_number)
-            _write_chunk(path, chunk)
+            if skip_existing and path.exists():
+                print(f"Skipping existing chunk: {path}")
+            else:
+                _write_chunk(path, chunk)
+                print(f"Saved {len(chunk)} traces from {project_name} to {path}")
             saved_paths.append(path)
-            print(f"Saved {len(chunk)} traces from {project_name} to {path}")
             chunk = []
             chunk_number += 1
 
     if chunk:
         path = _chunk_path(file_prefix, project_name, chunk_number)
-        _write_chunk(path, chunk)
+        if skip_existing and path.exists():
+            print(f"Skipping existing chunk: {path}")
+        else:
+            _write_chunk(path, chunk)
+            print(f"Saved {len(chunk)} traces from {project_name} to {path}")
         saved_paths.append(path)
-        print(f"Saved {len(chunk)} traces from {project_name} to {path}")
 
     if total == 0:
         print(f"No traces found for project: {project_name}")
@@ -125,6 +132,23 @@ def download_project_traces(
         print(f"Downloaded {total} trace(s) from {project_name}.")
 
     return saved_paths
+
+
+def count_project_traces(
+    *,
+    client: Client,
+    project_name: str,
+    root_only: bool = True,
+) -> int:
+    total = 0
+    run_iterator = client.list_runs(
+        project_name=project_name,
+        is_root=True if root_only else None,
+    )
+    for _run in run_iterator:
+        total += 1
+    print(f"{project_name}: {total} trace(s)")
+    return total
 
 
 def main() -> None:
@@ -171,6 +195,16 @@ def main() -> None:
         action="store_true",
         help="Download child runs too. By default only root traces are downloaded.",
     )
+    parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="Do not overwrite chunk files that already exist. This is chunk-level skipping, not row-level resume.",
+    )
+    parser.add_argument(
+        "--count-only",
+        action="store_true",
+        help="Count matching traces and exit without writing JSONL files.",
+    )
     args = parser.parse_args()
 
     if not args.api_key:
@@ -188,6 +222,18 @@ def main() -> None:
     project_names = list(dict.fromkeys(project_names or ["evaluators"]))
 
     saved_paths: list[Path] = []
+    if args.count_only:
+        total = 0
+        for project_name in project_names:
+            total += count_project_traces(
+                client=client,
+                project_name=project_name,
+                root_only=not args.include_child_runs,
+            )
+        print(f"Matching project(s): {len(project_names)}")
+        print(f"Total matching trace(s): {total}")
+        return
+
     for project_name in project_names:
         saved_paths.extend(
             download_project_traces(
@@ -196,6 +242,7 @@ def main() -> None:
                 file_prefix=args.file_prefix,
                 chunk_size=args.chunk_size,
                 root_only=not args.include_child_runs,
+                skip_existing=args.skip_existing,
             )
         )
 

@@ -23,12 +23,31 @@ from evaluators.utils import (
 )
 
 
+def _dedupe_tool_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    deduped: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in history:
+        key = repr(
+            (
+                row.get("tool") or row.get("tool_name") or row.get("name"),
+                row.get("args"),
+                row.get("result"),
+            )
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(row)
+    return deduped
+
+
 def run_multi_turn_example(inputs: dict[str, Any]) -> dict[str, Any]:
     """Replay a conversation one turn at a time with one LangGraph thread."""
 
     messages = [coerce_human_message(message) for message in inputs.get("messages", [])]
     thread_id = str(uuid.uuid4())
     history = []
+    cumulative_tool_history: list[dict[str, Any]] = []
     final_state: dict[str, Any] = {}
 
     for message in messages:
@@ -37,12 +56,15 @@ def run_multi_turn_example(inputs: dict[str, Any]) -> dict[str, Any]:
             {
                 "query": str(message.content),
                 "messages": list(history),
+                "tool_history": list(cumulative_tool_history),
                 "memory_summary": "",
             },
             config={"configurable": {"thread_id": thread_id}},
         )
         history = list(final_state.get("messages") or history)
+        cumulative_tool_history = _dedupe_tool_history(list(final_state.get("tool_history") or cumulative_tool_history))
 
+    final_state = {**final_state, "tool_history": cumulative_tool_history}
     return sanitize_agent_output(final_state)
 
 

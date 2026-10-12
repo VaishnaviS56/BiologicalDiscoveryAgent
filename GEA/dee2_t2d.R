@@ -352,12 +352,18 @@ zz <-as.data.frame(zz[order(zz$padj),])
 
 zz$Ensembl <- rownames(zz)
 
-library("biomaRt")
-mart <- useEnsembl(
-    biomart = "genes",
-    dataset = "hsapiens_gene_ensembl",
-    mirror = "www"
-)
+# library("biomaRt")
+# # mart <- useEnsembl(
+# #     biomart = "genes",
+# #     dataset = "hsapiens_gene_ensembl",
+# #     mirror = "www"
+# # )
+
+# mart <- useMart(
+#   biomart = "ensembl", 
+#   dataset = "hsapiens_gene_ensembl", 
+#   host = "https://e116.ensembl.org"
+# )
 
 # mart <- useMart(
 #     biomart = "ENSEMBL_MART_ENSEMBL",
@@ -368,12 +374,54 @@ mart <- useEnsembl(
 #     "hsapiens_gene_ensembl",
 #     mart = mart
 # )
-annots <- getBM(filters= "ensembl_gene_id", attributes= c("ensembl_gene_id",
-                "hgnc_symbol", "entrezgene_id", "entrezgene_accession", 
-                "external_gene_name", "description"), 
-                values=zz$Ensembl, mart= mart, useCache = FALSE)
 
-zz <- merge(zz, annots, by.x="Ensembl", by.y="ensembl_gene_id")
+if (!requireNamespace("BiocManager", quietly = TRUE))
+    install.packages("BiocManager")
+
+BiocManager::install("org.Hs.eg.db")
+
+library(org.Hs.eg.db)
+library(AnnotationDbi)
+
+annots <- AnnotationDbi::select(
+    org.Hs.eg.db,
+    keys = unique(zz$Ensembl),
+    keytype = "ENSEMBL",
+    columns = c(
+        "ENSEMBL",
+        "SYMBOL",
+        "ENTREZID",
+        "GENENAME"
+    )
+)
+
+# Keep one annotation row per Ensembl ID
+annots <- annots[!duplicated(annots$ENSEMBL), ]
+
+colnames(annots) <- c(
+    "Ensembl",
+    "hgnc_symbol",
+    "entrezgene_id",
+    "description"
+)
+
+annots$entrezgene_accession <- NA
+annots$external_gene_name <- annots$hgnc_symbol
+
+zz <- merge(
+    zz,
+    annots,
+    by = "Ensembl",
+    all.x = TRUE,
+    sort = FALSE
+)
+
+# annots <- getBM(filters= "ensembl_gene_id", attributes= c("ensembl_gene_id",
+#                 "hgnc_symbol", "entrezgene_id", "entrezgene_accession", 
+#                 "external_gene_name", "description"), 
+#                 values=zz$Ensembl, mart= mart, useCache = FALSE)
+
+# zz <- merge(zz, annots, by.x="Ensembl", by.y="ensembl_gene_id")
 
 fold.cutoff=log2fold
 df<-zz[which(((zz$log2FoldChange>fold.cutoff) | 

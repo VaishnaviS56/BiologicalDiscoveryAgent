@@ -5,6 +5,7 @@ import csv
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -28,6 +29,32 @@ RERUN_FIELDNAMES = [
     "quality_rerun_provider",
     "quality_rerun_experiment",
     "quality_rerun_error",
+]
+TRACE_FIELDNAMES = [
+    "final_answer",
+    "target_run_id",
+    "target_trace_id",
+    "target_status",
+    "target_error",
+    "target_start_time",
+    "target_end_time",
+    "called_tools_json",
+    "tool_history_json",
+    "tool_outputs_text",
+    "evaluator_costs_json",
+]
+
+CLEAR_FINAL_ANSWER_ERROR_PATTERNS = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"\b(?:analysis|enrichment|druggability|literature analysis)\s+failed\b",
+        r"\bfailed\s*:",
+        r"\bfailed,\s+so\b",
+        r"\bunable\s+to\s+reach\s+any\s+configured\s+llm\s+provider\b",
+        r"\b(?:httpsconnectionpool|readtimeouterror|connecttimeouterror|max retries exceeded)\b",
+        r"\b(?:traceback|exception|api error|tool error|rate limit|quota exceeded)\b",
+        r"\b(?:timed out|timeout)\b",
+    )
 ]
 
 
@@ -93,6 +120,34 @@ def _result_value(result: Any, key: str, default: Any = None) -> Any:
     return getattr(result, key, default)
 
 
+def _run_value(run: Any, key: str, default: Any = None) -> Any:
+    if isinstance(run, dict):
+        return run.get(key, default)
+    return getattr(run, key, default)
+
+
+def _tool_history_from_run_tree(run: Any) -> list[dict[str, Any]]:
+    history: list[dict[str, Any]] = []
+
+    def visit(node: Any) -> None:
+        if node in (None, "", [], {}):
+            return
+        run_type = str(_run_value(node, "run_type", "") or "").lower()
+        if run_type == "tool":
+            history.append(
+                {
+                    "tool": str(_run_value(node, "name", "") or ""),
+                    "args": _plain_value(_run_value(node, "inputs", {})),
+                    "result": _plain_value(_run_value(node, "outputs", {})),
+                }
+            )
+        for child in _run_value(node, "child_runs", []) or []:
+            visit(child)
+
+    visit(run)
+    return history
+
+
 def _load_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     with path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -100,7 +155,7 @@ def _load_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
 
 
 def _write_rows(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
-    for field in RERUN_FIELDNAMES:
+    for field in [*TRACE_FIELDNAMES, *RERUN_FIELDNAMES]:
         if field not in fieldnames:
             fieldnames.append(field)
     with path.open("w", encoding="utf-8", newline="") as handle:
@@ -109,21 +164,62 @@ def _write_rows(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -
         writer.writerows(rows)
 
 
-def _needs_rerun(row: dict[str, str]) -> bool:
-    if not str(row.get("final_answer") or "").strip():
+def _verify_written_cases(path: Path, case_ids: list[str]) -> list[str]:
+    _, rows = _load_rows(path)
+    wanted = {case_id.lower() for case_id in case_ids}
+    verified: list[str] = []
+    for row in rows:
+        case_id = str(row.get("test_id") or "").strip()
+        if case_id.lower() not in wanted:
+            continue
+        if str(row.get("quality_rerun_at") or "").strip():
+            verified.append(case_id)
+    return verified
+
+
+def _needs_rerun(row: dict[str, str], provider: str = "") -> bool:
+    final_answer = str(row.get("final_answer") or "").strip()
+    if str(provider or "").strip().lower() == "gemma":
+        return bool(final_answer and "429" in final_answer)
+    if not final_answer:
+        return True
+    if str(row.get("target_error") or "").strip():
+        return True
+    if any(pattern.search(final_answer) for pattern in CLEAR_FINAL_ANSWER_ERROR_PATTERNS):
         return True
     retry_generated = bool(str(row.get("final_answer_retry_at") or "").strip())
-    has_target_error = bool(str(row.get("target_error") or "").strip())
-    if retry_generated and has_target_error:
-        return True
     retry_error = str(row.get("final_answer_retry_error") or "").strip().lower()
     return retry_generated and "not a final-stage-only failure" in retry_error
 
 
-def _case_ids_to_retry(rows: list[dict[str, str]], limit: int | None) -> list[str]:
+def _case_ids_to_retry(
+    rows: list[dict[str, str]],
+    limit: int | None,
+    case_ids: list[str] | None = None,
+    provider: str = "",
+) -> list[str]:
+    if case_ids:
+        available = {str(row.get("test_id") or "").strip().lower() for row in rows}
+        selected: list[str] = []
+        missing: list[str] = []
+        for case_id in case_ids:
+            normalized = str(case_id or "").strip()
+            if not normalized:
+                continue
+            if normalized.lower() not in available:
+                missing.append(normalized)
+                continue
+            if normalized not in selected:
+                selected.append(normalized)
+            if limit is not None and len(selected) >= limit:
+                break
+        if missing:
+            raise ValueError(f"Case id(s) not found in CSV: {', '.join(missing)}")
+        return selected
+
     case_ids: list[str] = []
     for row in rows:
-        if not _needs_rerun(row):
+        if not _needs_rerun(row, provider=provider):
             continue
         case_id = str(row.get("test_id") or "").strip()
         if not case_id or case_id in case_ids:
@@ -195,6 +291,7 @@ def _update_from_result(row: dict[str, str], result_row: Any, experiment_name: s
         _extract_tool_history,
         _extract_tool_outputs_text,
     )
+    from evaluators.single_turn import _trace_usage
 
     run = _row_value(result_row, "run")
     run_data = _plain_value(run)
@@ -202,8 +299,6 @@ def _update_from_result(row: dict[str, str], result_row: Any, experiment_name: s
         run_data = {}
     outputs = run_data.get("outputs")
     final_answer = _extract_final_answer(outputs)
-    if not final_answer:
-        raise RuntimeError("Rerun completed but target run still has no final_answer.")
 
     evaluation_results = _row_value(result_row, "evaluation_results")
     for result in _row_value(evaluation_results, "results", []) or []:
@@ -216,7 +311,10 @@ def _update_from_result(row: dict[str, str], result_row: Any, experiment_name: s
         row[f"{key}_comment"] = "" if comment is None else str(comment)
 
     tool_history = _extract_tool_history(outputs if isinstance(outputs, dict) else {})
-    row["final_answer"] = final_answer
+    if not tool_history:
+        tool_history = _tool_history_from_run_tree(run)
+
+    row["final_answer"] = final_answer or str(row.get("final_answer") or "")
     row["target_run_id"] = str(run_data.get("id") or row.get("target_run_id") or "")
     row["target_trace_id"] = str(run_data.get("trace_id") or row.get("target_trace_id") or "")
     row["target_status"] = str(run_data.get("status") or "")
@@ -226,11 +324,18 @@ def _update_from_result(row: dict[str, str], result_row: Any, experiment_name: s
     row["called_tools_json"] = _compact_json(_extract_called_tools(tool_history))
     row["tool_history_json"] = _compact_json(tool_history)
     row["tool_outputs_text"] = _extract_tool_outputs_text(tool_history)
+    row["evaluator_costs_json"] = _compact_json(
+        {
+            key: value
+            for key, value in _trace_usage(run).items()
+            if value not in (None, "")
+        }
+    )
     row["experiment"] = experiment_name
     row["quality_rerun_at"] = datetime.now(timezone.utc).isoformat()
     row["quality_rerun_provider"] = provider
     row["quality_rerun_experiment"] = experiment_name
-    row["quality_rerun_error"] = ""
+    row["quality_rerun_error"] = "" if final_answer else "Rerun completed but target run still has no final_answer."
     return True
 
 
@@ -239,19 +344,25 @@ def process_file(
     *,
     provider: str,
     limit: int | None,
+    case_ids: list[str] | None,
     max_concurrency: int,
     dry_run: bool,
 ) -> tuple[int, int, int]:
     fieldnames, rows = _load_rows(path)
-    for field in RERUN_FIELDNAMES:
+    for field in [*TRACE_FIELDNAMES, *RERUN_FIELDNAMES]:
         if field not in fieldnames:
             fieldnames.append(field)
 
-    case_ids = _case_ids_to_retry(rows, limit)
+    forced_case_ids = case_ids
+    case_ids = _case_ids_to_retry(rows, limit, forced_case_ids, provider=provider)
     attempted = updated = failed = 0
     for case_id in case_ids:
         attempted += 1
-        matching_rows = [row for row in rows if row.get("test_id") == case_id and _needs_rerun(row)]
+        matching_rows = [
+            row
+            for row in rows
+            if row.get("test_id") == case_id and (forced_case_ids or _needs_rerun(row, provider=provider))
+        ]
         try:
             results, result_row = _evaluate_case(case_id, provider=provider, max_concurrency=max_concurrency)
             experiment_name = str(getattr(results, "experiment_name", "") or "")
@@ -270,6 +381,9 @@ def process_file(
 
     if not dry_run and (updated or failed):
         _write_rows(path, fieldnames, rows)
+        verified = _verify_written_cases(path, case_ids)
+        if verified:
+            print(f"{path.name}: verified updated row(s): {', '.join(verified)}", flush=True)
     return attempted, updated, failed
 
 
@@ -286,6 +400,8 @@ def _run_provider_child(provider: str, files: list[Path], args: argparse.Namespa
     ]
     if args.limit is not None:
         command.extend(["--limit", str(args.limit)])
+    for case_id in args.case or []:
+        command.extend(["--case", case_id])
     if args.dry_run:
         command.append("--dry-run")
     command.extend(str(path) for path in files)
@@ -308,6 +424,12 @@ def main() -> None:
     )
     parser.add_argument("--provider", help="LLM provider to use. Defaults to inferring from each CSV filename.")
     parser.add_argument("--limit", type=int, default=None, help="Maximum distinct empty test IDs to retry per file.")
+    parser.add_argument(
+        "--case",
+        action="append",
+        default=[],
+        help="Force a specific test_id to rerun, such as MT-003. Can be used more than once.",
+    )
     parser.add_argument("--max-concurrency", type=int, default=0, help="LangSmith evaluate concurrency.")
     parser.add_argument("--dry-run", action="store_true", help="Run evals but do not write CSV changes.")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
@@ -342,6 +464,7 @@ def main() -> None:
             path,
             provider=provider,
             limit=args.limit,
+            case_ids=args.case,
             max_concurrency=args.max_concurrency,
             dry_run=args.dry_run,
         )

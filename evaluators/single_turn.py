@@ -142,6 +142,21 @@ def _token_count_from_mapping(data: dict[str, Any]) -> int | None:
     return None
 
 
+def _token_count_from_mapping_for(data: dict[str, Any], token_type: str) -> int | None:
+    if token_type == "prompt":
+        keys = ("input_tokens", "prompt_tokens", "prompt_token_count")
+    elif token_type == "completion":
+        keys = ("output_tokens", "completion_tokens", "candidates_token_count")
+    else:
+        keys = ()
+
+    for key in keys:
+        value = _numeric(data.get(key))
+        if value is not None:
+            return int(value)
+    return None
+
+
 def _cost_from_mapping(data: dict[str, Any]) -> float | None:
     for key in ("total_cost", "cost", "totalCost"):
         value = _numeric(data.get(key))
@@ -153,6 +168,21 @@ def _cost_from_mapping(data: dict[str, Any]) -> float | None:
     if input_cost is not None or output_cost is not None:
         return (input_cost or 0.0) + (output_cost or 0.0)
 
+    return None
+
+
+def _cost_from_mapping_for(data: dict[str, Any], cost_type: str) -> float | None:
+    if cost_type == "prompt":
+        keys = ("input_cost", "prompt_cost")
+    elif cost_type == "completion":
+        keys = ("output_cost", "completion_cost")
+    else:
+        keys = ()
+
+    for key in keys:
+        value = _numeric(data.get(key))
+        if value is not None:
+            return value
     return None
 
 
@@ -191,6 +221,36 @@ def _direct_run_tokens(run: Any) -> int:
     return max(candidates) if candidates else 0
 
 
+def _direct_run_token_usage(run: Any) -> dict[str, int]:
+    usage: dict[str, int] = {}
+    for source in (
+        getattr(run, "extra", None),
+        getattr(run, "outputs", None),
+        getattr(run, "events", None),
+    ):
+        for mapping in _iter_mappings(source):
+            for key, token_type in (
+                ("prompt_tokens", "prompt"),
+                ("completion_tokens", "completion"),
+                ("total_tokens", "total"),
+            ):
+                if token_type == "total":
+                    value = _token_count_from_mapping(mapping)
+                else:
+                    value = _token_count_from_mapping_for(mapping, token_type)
+                if value is not None:
+                    usage[key] = max(usage.get(key, 0), int(value))
+
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        direct = _numeric(getattr(run, key, None))
+        if direct is not None:
+            usage[key] = max(usage.get(key, 0), int(direct))
+
+    if "total_tokens" not in usage and ("prompt_tokens" in usage or "completion_tokens" in usage):
+        usage["total_tokens"] = usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)
+    return usage
+
+
 def _trace_total_tokens(run: Any) -> int:
     children = list(getattr(run, "child_runs", []) or [])
     child_total = sum(_trace_total_tokens(child) for child in children)
@@ -198,6 +258,40 @@ def _trace_total_tokens(run: Any) -> int:
     if children and child_total:
         return child_total
     return direct_total
+
+
+def _direct_run_cost_usage(run: Any) -> dict[str, float]:
+    usage: dict[str, float] = {}
+    direct_total = _numeric(getattr(run, "total_cost", None))
+    if direct_total is not None:
+        usage["total_cost"] = direct_total
+
+    for key in ("prompt_cost", "completion_cost"):
+        direct = _numeric(getattr(run, key, None))
+        if direct is not None:
+            usage[key] = max(usage.get(key, 0.0), direct)
+
+    for source in (
+        getattr(run, "extra", None),
+        getattr(run, "outputs", None),
+        getattr(run, "events", None),
+    ):
+        for mapping in _iter_mappings(source):
+            for key, cost_type in (
+                ("prompt_cost", "prompt"),
+                ("completion_cost", "completion"),
+                ("total_cost", "total"),
+            ):
+                if cost_type == "total":
+                    value = _cost_from_mapping(mapping)
+                else:
+                    value = _cost_from_mapping_for(mapping, cost_type)
+                if value is not None:
+                    usage[key] = max(usage.get(key, 0.0), value)
+
+    if "total_cost" not in usage and ("prompt_cost" in usage or "completion_cost" in usage):
+        usage["total_cost"] = usage.get("prompt_cost", 0.0) + usage.get("completion_cost", 0.0)
+    return usage
 
 
 def _trace_total_cost(run: Any) -> float | None:
@@ -223,6 +317,31 @@ def _trace_total_cost(run: Any) -> float | None:
     if children and any(cost is not None for cost in child_costs):
         return child_total
     return max(candidates) if candidates else None
+
+
+def _trace_usage(run: Any) -> dict[str, int | float]:
+    children = list(getattr(run, "child_runs", []) or [])
+    child_usages = [_trace_usage(child) for child in children]
+    child_usage: dict[str, int | float] = {}
+    for key in (
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens",
+        "prompt_cost",
+        "completion_cost",
+        "total_cost",
+    ):
+        values = [usage.get(key) for usage in child_usages if usage.get(key) is not None]
+        if values:
+            child_usage[key] = sum(values)
+
+    if child_usage:
+        return child_usage
+
+    usage: dict[str, int | float] = {}
+    usage.update(_direct_run_token_usage(run))
+    usage.update(_direct_run_cost_usage(run))
+    return usage
 
 
 def evaluate_total_tokens(run, example):
