@@ -47,7 +47,7 @@ User: Compare "Responder" and "Non-responder" groups in SRP033351.
 Expected Tools: ["deg_analysis"]
 
 ST-013
-User: Analyze SRP043162 for DEGs using control as control as "baseline" and test as "Vitamin-D". Perform gene prioritization by RWR using the top 50 downregulated genes are seed genes.
+User: Analyze SRP043162 for DEGs using control as control as "Baseline" and test as "Vitamin-D". Perform gene prioritization by RWR using the top 50 downregulated genes are seed genes.
 Expected Tools: ["deg_analysis", "rwr_analysis"]
 
 ST-014
@@ -203,5 +203,5 @@ User: Run DEG on SRP033351 using control as "Untreated" and test as "Dexamethaso
 Expected Tools: ["deg_analysis", "memory_lookup"/"memory_slice", "research_literature"]
 
 ST-052
-User: Analyze SRP043162 for DEGs using control as control as "baseline" and test as "Vitamin-D" what are the molecular functions of the top 50 upregulated genes
+User: Analyze SRP043162 for DEGs using control as control as "Baseline" and test as "Vitamin-D" what are the molecular functions of the top 50 upregulated genes
 Expected Tools: ["deg_analysis", "memory_lookup"/"memory_slice", "primekg_query"]

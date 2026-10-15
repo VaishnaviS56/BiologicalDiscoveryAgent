@@ -67,7 +67,7 @@ Expected Tools: ["deg_analysis", "pathway", "rwr_analysis"]
 MT-013
 User: Run DEG.
 User: SRP043162.
-User: Control=baseline Test=Vitamin-D.
+User: Control=Baseline Test=Vitamin-D.
 User: Perform enrichment using all deg genes.
 Expected Tools: ["srp_metadata","deg_analysis", "pathway"]
 
@@ -83,7 +83,7 @@ User: what are the exposures for this gene
 Expected Tools: ["deg_analysis","memory_lookup", "primekg_query"]
 
 MT-016
-User: Analyze SRP043162 for DEGs using control as "baseline" and test as "Vitamin-D"
+User: Analyze SRP043162 for DEGs using control as "Baseline" and test as "Vitamin-D"
 User: what anatomical regions are the top 50 upregulated genes associated with
 Expected Tools: ["deg_analysis", "memory_lookup", "primekg_query"]
 
@@ -94,13 +94,13 @@ User: what are the possible drug candidates for these diseases from primeKG
 Expected Tools: ["opentargets_association", "primekg_query", "pubchem_drug_lookup"]
 
 MT-018
-User: Analyze SRP043162 using control as "baseline" and test as "Vitamin-D".
+User: Analyze SRP043162 using control as "Baseline" and test as "Vitamin-D".
 User: Pathway enrichment using top 50 upregulated genes.
 Expected Tools: ["deg_analysis", "pathway"]
 
 MT-019
 User: Run DEG.
-User: Compare control as "baseline" and test as "Vitamin-D" in SRP043162.
+User: Compare control as "Baseline" and test as "Vitamin-D" in SRP043162.
 User: Run Reactome enrichment on downregulated genes.
 Expected Tools: ["deg_analysis", "pathway"]
 
@@ -131,7 +131,7 @@ User: Change restart probability to 0.8.
 Expected Tools: ["rwr_analysis", "rwr_analysis"]
 
 MT-025
-User: Analyze SRP043162 using control as "baseline" and test as "Vitamin-D"
+User: Analyze SRP043162 using control as "Baseline" and test as "Vitamin-D"
 User: Run pathway enrichment on all genes.
 User: Use upregulated DEG genes for gene prioritization using RWR.
 Expected Tools: ["deg_analysis", "pathway", "rwr_analysis"]
@@ -147,7 +147,7 @@ User: Using those kinds of datasets, propose a study to identify novel therapeut
 Expected Tools: ["research_literature", "hypothesis"]
 
 MT-028
-User: Analyze SRP043162 using control as "baseline" and test as "Vitamin-D".
+User: Analyze SRP043162 using control as "Baseline" and test as "Vitamin-D".
 User: Enrich upregulated genes.
 User: Use those genes in RWR.
 Expected Tools: ["deg_analysis", "pathway", "rwr_analysis"]
@@ -242,7 +242,7 @@ User: What pockets were identified?
 Expected Tools: ["pdb_visualizer", "druggability"]
 
 MT-046
-User: Analyze SRP043162 for DEGs using control as control as "baseline" and test as "Vitamin-D"
+User: Analyze SRP043162 for DEGs using control as control as "Baseline" and test as "Vitamin-D"
 User: Use log2FC 1.5.
 User: Actually use log2FC 2.
 User: Summarize genes identified using the 1.5 threshold.
