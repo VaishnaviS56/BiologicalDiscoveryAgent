@@ -11,6 +11,7 @@ string_full_graph.pkl
 *.xlsx
 *.jsonl
 *.txt
+*.vscodes
 .pytest_cache/
 .mypy_cache/
 node_modules/

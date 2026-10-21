@@ -35,6 +35,31 @@ Run evaluations:
 .\.venv\Scripts\python.exe -m evaluators.run_evals all
 ```
 
+Run every metric in one evaluation pass. These runners include tool selection,
+precision, recall, ordering, groundedness, evidence validity, prompt/completion/
+total tokens, prompt/completion/total cost, and latency:
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluators.run_singleturn_all_metrics
+.\.venv\Scripts\python.exe -m evaluators.run_multiturn_all_metrics
+```
+
+By default every selected case is placed in one LangSmith experiment. Run one
+case, resume from a case, or use positive-size batches with:
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluators.run_singleturn_all_metrics --case ST-003
+.\.venv\Scripts\python.exe -m evaluators.run_multiturn_all_metrics --case MT-003
+.\.venv\Scripts\python.exe -m evaluators.run_multiturn_all_metrics --from-case MT-010
+.\.venv\Scripts\python.exe -m evaluators.run_multiturn_all_metrics --batch-size 5
+```
+
+By default the single-turn runner checkpoints text results to
+`singleturn_all_metrics_results.txt`. The multi-turn runner writes one complete
+CSV row per case to `multiturn_all_metrics_results.csv`.
+Use `--add-to-human-review` when the completed experiments should also be added
+to the LangSmith annotation queue.
+
 Use Gemma 4 26B through Google AI Studio for the agent:
 
 ```powershell

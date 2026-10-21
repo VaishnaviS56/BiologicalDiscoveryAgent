@@ -12,29 +12,30 @@ import httpx
 from gea_agent.config import SETTINGS
 
 try:
-    from langchain_groq import ChatGroq
-except Exception:  # pragma: no cover - optional dependency
-    ChatGroq = None
-
-try:
-    from langchain_mistralai import ChatMistralAI
-except Exception:  # pragma: no cover - optional dependency
-    ChatMistralAI = None
-
-try:
-    from langchain_google_genai import ChatGoogleGenerativeAI
-except Exception:  # pragma: no cover - optional dependency
-    ChatGoogleGenerativeAI = None
-
-try:
-    from langchain_anthropic import ChatAnthropic
-except Exception:  # pragma: no cover - optional dependency
-    ChatAnthropic = None
-
-try:
     from langchain_ollama import ChatOllama
 except Exception:  # pragma: no cover - optional dependency
     ChatOllama = None
+
+# try:
+#     from langchain_groq import ChatGroq
+# except Exception:  # pragma: no cover - optional dependency
+#     ChatGroq = None
+
+# try:
+#     from langchain_mistralai import ChatMistralAI
+# except Exception:  # pragma: no cover - optional dependency
+#     ChatMistralAI = None
+
+# try:
+#     from langchain_google_genai import ChatGoogleGenerativeAI
+# except Exception:  # pragma: no cover - optional dependency
+#     ChatGoogleGenerativeAI = None
+
+# try:
+#     from langchain_anthropic import ChatAnthropic
+# except Exception:  # pragma: no cover - optional dependency
+#     ChatAnthropic = None
+
 
 
 class LLMConnectivityError(RuntimeError):
@@ -86,12 +87,12 @@ def _provider_candidates() -> list[str]:
         return [requested]
 
     candidates: list[str] = []
+    if ChatOllama is not None and str(getattr(SETTINGS, "ollama_base_url", "") or "").strip():
+        candidates.append("ollama")
     if ChatAnthropic is not None and str(os.getenv("ANTHROPIC_API_KEY") or "").strip():
         candidates.append("claude")
     if ChatGoogleGenerativeAI is not None and str(os.getenv("GOOGLE_API_KEY") or "").strip():
         candidates.append("gemini")
-    if ChatOllama is not None and str(getattr(SETTINGS, "ollama_base_url", "") or "").strip():
-        candidates.append("ollama")
     if ChatMistralAI is not None and str(os.getenv("MISTRAL_API_KEY") or "").strip():
         candidates.append("mistral")
     if ChatGroq is not None and str(os.getenv("GROQ_API_KEY") or "").strip():
@@ -209,6 +210,7 @@ def _build_provider_specs() -> list[dict[str, Any]]:
                         model=SETTINGS.ollama_model,
                         base_url=SETTINGS.ollama_base_url,
                         temperature=SETTINGS.temperature,
+                        num_ctx=SETTINGS.ollama_num_ctx,
                     ),
                 }
             )
