@@ -202,44 +202,43 @@ def _iter_mappings(value: Any):
 
 
 def _direct_run_tokens(run: Any) -> int:
-    candidates: list[int] = []
-    for source in (
-        getattr(run, "extra", None),
-        getattr(run, "outputs", None),
-        getattr(run, "events", None),
-    ):
-        for mapping in _iter_mappings(source):
-            tokens = _token_count_from_mapping(mapping)
-            if tokens is not None:
-                candidates.append(tokens)
+    return int(_direct_run_token_usage(run).get("total_tokens", 0))
 
-    direct = _numeric(getattr(run, "total_tokens", None))
-    if direct is not None:
-        candidates.append(int(direct))
 
-    # Usage can be duplicated in several output locations for one LLM call.
-    return max(candidates) if candidates else 0
+def _can_read_nested_usage(run: Any) -> bool:
+    """Only LLM outputs may be treated as direct usage-bearing payloads.
+
+    LangGraph chain outputs contain the accumulated conversation state. In a
+    multi-turn run that state can include usage metadata from earlier LLM
+    messages, so recursively scanning every chain output counts old tokens
+    again. Objects without a run_type remain supported for local/unit-test
+    compatibility.
+    """
+
+    run_type = str(getattr(run, "run_type", "") or "").strip().lower()
+    return not run_type or run_type in {"llm", "chat_model"}
 
 
 def _direct_run_token_usage(run: Any) -> dict[str, int]:
     usage: dict[str, int] = {}
-    for source in (
-        getattr(run, "extra", None),
-        getattr(run, "outputs", None),
-        getattr(run, "events", None),
-    ):
-        for mapping in _iter_mappings(source):
-            for key, token_type in (
-                ("prompt_tokens", "prompt"),
-                ("completion_tokens", "completion"),
-                ("total_tokens", "total"),
-            ):
-                if token_type == "total":
-                    value = _token_count_from_mapping(mapping)
-                else:
-                    value = _token_count_from_mapping_for(mapping, token_type)
-                if value is not None:
-                    usage[key] = max(usage.get(key, 0), int(value))
+    if _can_read_nested_usage(run):
+        for source in (
+            getattr(run, "extra", None),
+            getattr(run, "outputs", None),
+            getattr(run, "events", None),
+        ):
+            for mapping in _iter_mappings(source):
+                for key, token_type in (
+                    ("prompt_tokens", "prompt"),
+                    ("completion_tokens", "completion"),
+                    ("total_tokens", "total"),
+                ):
+                    if token_type == "total":
+                        value = _token_count_from_mapping(mapping)
+                    else:
+                        value = _token_count_from_mapping_for(mapping, token_type)
+                    if value is not None:
+                        usage[key] = max(usage.get(key, 0), int(value))
 
     for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
         direct = _numeric(getattr(run, key, None))
@@ -252,12 +251,7 @@ def _direct_run_token_usage(run: Any) -> dict[str, int]:
 
 
 def _trace_total_tokens(run: Any) -> int:
-    children = list(getattr(run, "child_runs", []) or [])
-    child_total = sum(_trace_total_tokens(child) for child in children)
-    direct_total = _direct_run_tokens(run)
-    if children and child_total:
-        return child_total
-    return direct_total
+    return int(_trace_usage(run).get("total_tokens", 0))
 
 
 def _direct_run_cost_usage(run: Any) -> dict[str, float]:
@@ -271,23 +265,24 @@ def _direct_run_cost_usage(run: Any) -> dict[str, float]:
         if direct is not None:
             usage[key] = max(usage.get(key, 0.0), direct)
 
-    for source in (
-        getattr(run, "extra", None),
-        getattr(run, "outputs", None),
-        getattr(run, "events", None),
-    ):
-        for mapping in _iter_mappings(source):
-            for key, cost_type in (
-                ("prompt_cost", "prompt"),
-                ("completion_cost", "completion"),
-                ("total_cost", "total"),
-            ):
-                if cost_type == "total":
-                    value = _cost_from_mapping(mapping)
-                else:
-                    value = _cost_from_mapping_for(mapping, cost_type)
-                if value is not None:
-                    usage[key] = max(usage.get(key, 0.0), value)
+    if _can_read_nested_usage(run):
+        for source in (
+            getattr(run, "extra", None),
+            getattr(run, "outputs", None),
+            getattr(run, "events", None),
+        ):
+            for mapping in _iter_mappings(source):
+                for key, cost_type in (
+                    ("prompt_cost", "prompt"),
+                    ("completion_cost", "completion"),
+                    ("total_cost", "total"),
+                ):
+                    if cost_type == "total":
+                        value = _cost_from_mapping(mapping)
+                    else:
+                        value = _cost_from_mapping_for(mapping, cost_type)
+                    if value is not None:
+                        usage[key] = max(usage.get(key, 0.0), value)
 
     if "total_cost" not in usage and ("prompt_cost" in usage or "completion_cost" in usage):
         usage["total_cost"] = usage.get("prompt_cost", 0.0) + usage.get("completion_cost", 0.0)
@@ -295,53 +290,70 @@ def _direct_run_cost_usage(run: Any) -> dict[str, float]:
 
 
 def _trace_total_cost(run: Any) -> float | None:
-    candidates: list[float] = []
-    direct = _numeric(getattr(run, "total_cost", None))
-    if direct is not None:
-        candidates.append(direct)
-
-    for source in (
-        getattr(run, "extra", None),
-        getattr(run, "outputs", None),
-        getattr(run, "events", None),
-    ):
-        for mapping in _iter_mappings(source):
-            cost = _cost_from_mapping(mapping)
-            if cost is not None:
-                candidates.append(cost)
-
-    children = list(getattr(run, "child_runs", []) or [])
-    child_costs = [_trace_total_cost(child) for child in children]
-    child_total = sum(cost for cost in child_costs if cost is not None)
-
-    if children and any(cost is not None for cost in child_costs):
-        return child_total
-    return max(candidates) if candidates else None
+    value = _trace_usage(run).get("total_cost")
+    return float(value) if value is not None else None
 
 
 def _trace_usage(run: Any) -> dict[str, int | float]:
-    children = list(getattr(run, "child_runs", []) or [])
-    child_usages = [_trace_usage(child) for child in children]
-    child_usage: dict[str, int | float] = {}
-    for key in (
-        "prompt_tokens",
-        "completion_tokens",
-        "total_tokens",
-        "prompt_cost",
-        "completion_cost",
-        "total_cost",
-    ):
-        values = [usage.get(key) for usage in child_usages if usage.get(key) is not None]
-        if values:
-            child_usage[key] = sum(values)
+    token_keys = ("prompt_tokens", "completion_tokens", "total_tokens")
+    cost_keys = ("prompt_cost", "completion_cost", "total_cost")
+    seen_run_ids: set[str] = set()
+    seen_objects: set[int] = set()
 
-    if child_usage:
-        return child_usage
+    def visit(node: Any) -> dict[str, int | float]:
+        run_id = str(getattr(node, "id", "") or "").strip()
+        if run_id:
+            if run_id in seen_run_ids:
+                return {}
+            seen_run_ids.add(run_id)
+        else:
+            object_id = id(node)
+            if object_id in seen_objects:
+                return {}
+            seen_objects.add(object_id)
 
-    usage: dict[str, int | float] = {}
-    usage.update(_direct_run_token_usage(run))
-    usage.update(_direct_run_cost_usage(run))
-    return usage
+        direct_usage: dict[str, int | float] = {}
+        direct_usage.update(_direct_run_token_usage(node))
+        direct_usage.update(_direct_run_cost_usage(node))
+
+        child_usages = [visit(child) for child in list(getattr(node, "child_runs", []) or [])]
+        child_usage: dict[str, int | float] = {}
+        for key in (*token_keys, *cost_keys):
+            values = [usage[key] for usage in child_usages if key in usage]
+            if values:
+                child_usage[key] = sum(values)
+
+        usage: dict[str, int | float] = {}
+        for keys in (token_keys, cost_keys):
+            # LangSmith stores aggregate usage directly on parent/root runs.
+            # Prefer it when present; otherwise fall back to unique children.
+            has_recorded_aggregate = any(
+                (_numeric(getattr(node, key, None)) or 0) > 0
+                for key in keys
+            )
+            preferred = direct_usage if has_recorded_aggregate or not child_usage else child_usage
+            fallback = child_usage if preferred is direct_usage else direct_usage
+            for key in keys:
+                if key in preferred:
+                    usage[key] = preferred[key]
+                elif key in fallback:
+                    usage[key] = fallback[key]
+
+        if "total_tokens" not in usage and (
+            "prompt_tokens" in usage or "completion_tokens" in usage
+        ):
+            usage["total_tokens"] = int(usage.get("prompt_tokens", 0)) + int(
+                usage.get("completion_tokens", 0)
+            )
+        if "total_cost" not in usage and (
+            "prompt_cost" in usage or "completion_cost" in usage
+        ):
+            usage["total_cost"] = float(usage.get("prompt_cost", 0.0)) + float(
+                usage.get("completion_cost", 0.0)
+            )
+        return usage
+
+    return visit(run)
 
 
 def evaluate_total_tokens(run, example):

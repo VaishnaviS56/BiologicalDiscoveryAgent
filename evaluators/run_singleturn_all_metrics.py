@@ -20,14 +20,14 @@ from evaluators.utils import (
 )
 
 
-DEFAULT_RESULTS_FILE = Path(__file__).with_name("singleturn_all_metrics_results.txt")
+DEFAULT_RESULTS_FILE = Path(__file__).with_name("singleturn_all_metrics_results.csv")
 
 
 def main() -> None:
     load_dotenv(find_dotenv(usecwd=True), override=False)
 
     parser = argparse.ArgumentParser(
-        description="Run single-turn cases with quality, tool accuracy, token, cost, and latency metrics."
+        description="Run single-turn cases with quality, tool accuracy, cost, and latency metrics."
     )
     parser.add_argument("--no-seed", action="store_true", help="Use the existing LangSmith dataset as-is.")
     parser.add_argument("--max-concurrency", type=int, default=0, help="LangSmith evaluation concurrency.")
@@ -37,7 +37,7 @@ def main() -> None:
         default=0,
         help="Examples per LangSmith experiment. Default 0 puts all selected cases in one experiment.",
     )
-    parser.add_argument("--results-file", default=str(DEFAULT_RESULTS_FILE), help="Text checkpoint output path.")
+    parser.add_argument("--results-file", default=str(DEFAULT_RESULTS_FILE), help="CSV results output path.")
     parser.add_argument("--case", help="Run one case, such as ST-003.")
     parser.add_argument("--from-case", help="Run from this case onward, such as ST-003.")
     parser.add_argument(
@@ -71,6 +71,7 @@ def main() -> None:
         max_concurrency=args.max_concurrency,
         batch_size=args.batch_size,
         results_file=args.results_file,
+        results_format="csv",
         add_to_human_review=args.add_to_human_review,
         case_id=args.case,
         from_case_id=args.from_case,

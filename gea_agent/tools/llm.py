@@ -16,25 +16,25 @@ try:
 except Exception:  # pragma: no cover - optional dependency
     ChatOllama = None
 
-# try:
-#     from langchain_groq import ChatGroq
-# except Exception:  # pragma: no cover - optional dependency
-#     ChatGroq = None
+try:
+    from langchain_groq import ChatGroq
+except Exception:  # pragma: no cover - optional dependency
+    ChatGroq = None
 
-# try:
-#     from langchain_mistralai import ChatMistralAI
-# except Exception:  # pragma: no cover - optional dependency
-#     ChatMistralAI = None
+try:
+    from langchain_mistralai import ChatMistralAI
+except Exception:  # pragma: no cover - optional dependency
+    ChatMistralAI = None
 
-# try:
-#     from langchain_google_genai import ChatGoogleGenerativeAI
-# except Exception:  # pragma: no cover - optional dependency
-#     ChatGoogleGenerativeAI = None
+try:
+    from langchain_google_genai import ChatGoogleGenerativeAI
+except Exception:  # pragma: no cover - optional dependency
+    ChatGoogleGenerativeAI = None
 
-# try:
-#     from langchain_anthropic import ChatAnthropic
-# except Exception:  # pragma: no cover - optional dependency
-#     ChatAnthropic = None
+try:
+    from langchain_anthropic import ChatAnthropic
+except Exception:  # pragma: no cover - optional dependency
+    ChatAnthropic = None
 
 
 

@@ -19,7 +19,6 @@ from evaluators.single_turn import (
     evaluate_tool_precision,
     evaluate_tool_recall,
     evaluate_tool_selection,
-    evaluate_total_tokens,
     _trace_usage,
 )
 from evaluators.utils import (
@@ -61,22 +60,12 @@ CSV_FIELDNAMES = [
     "response_groundedness_comment",
     "evidence_validity",
     "evidence_validity_comment",
-    "prompt_tokens",
-    "completion_tokens",
-    "total_tokens",
     "prompt_cost_usd",
     "completion_cost_usd",
     "cost_usd",
     "latency_seconds",
 ]
 
-
-def evaluate_prompt_tokens(run: Any, example: Any) -> dict[str, Any]:
-    return {"key": "prompt_tokens", "score": _trace_usage(run).get("prompt_tokens")}
-
-
-def evaluate_completion_tokens(run: Any, example: Any) -> dict[str, Any]:
-    return {"key": "completion_tokens", "score": _trace_usage(run).get("completion_tokens")}
 
 
 def evaluate_prompt_cost(run: Any, example: Any) -> dict[str, Any]:
@@ -94,9 +83,6 @@ ALL_METRIC_EVALUATORS = [
     evaluate_tool_ordering,
     evaluate_response_groundedness,
     evaluate_evidence_validity,
-    evaluate_prompt_tokens,
-    evaluate_completion_tokens,
-    evaluate_total_tokens,
     evaluate_prompt_cost,
     evaluate_completion_cost,
     evaluate_cost,
@@ -216,9 +202,6 @@ def _csv_row(
         "response_groundedness_comment": metrics.get("response_groundedness_comment", ""),
         "evidence_validity": metrics.get("evidence_validity", ""),
         "evidence_validity_comment": metrics.get("evidence_validity_comment", ""),
-        "prompt_tokens": metrics.get("prompt_tokens", ""),
-        "completion_tokens": metrics.get("completion_tokens", ""),
-        "total_tokens": metrics.get("total_tokens", ""),
         "prompt_cost_usd": metrics.get("prompt_cost_usd", ""),
         "completion_cost_usd": metrics.get("completion_cost_usd", ""),
         "cost_usd": metrics.get("cost_usd", ""),

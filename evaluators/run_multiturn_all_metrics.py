@@ -27,7 +27,7 @@ def main() -> None:
     load_dotenv(find_dotenv(usecwd=True), override=False)
 
     parser = argparse.ArgumentParser(
-        description="Run multi-turn cases with quality, tool accuracy, token, cost, and latency metrics."
+        description="Run multi-turn cases with quality, tool accuracy, cost, and latency metrics."
     )
     parser.add_argument("--no-seed", action="store_true", help="Use the existing LangSmith dataset as-is.")
     parser.add_argument("--max-concurrency", type=int, default=0, help="LangSmith evaluation concurrency.")
