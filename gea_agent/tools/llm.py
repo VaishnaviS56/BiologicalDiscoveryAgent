@@ -7,24 +7,12 @@ import re
 import time
 from typing import Any
 
-import httpx
-
 from gea_agent.config import SETTINGS
 
 try:
     from langchain_ollama import ChatOllama
 except Exception:  # pragma: no cover - optional dependency
     ChatOllama = None
-
-try:
-    from langchain_groq import ChatGroq
-except Exception:  # pragma: no cover - optional dependency
-    ChatGroq = None
-
-try:
-    from langchain_mistralai import ChatMistralAI
-except Exception:  # pragma: no cover - optional dependency
-    ChatMistralAI = None
 
 try:
     from langchain_google_genai import ChatGoogleGenerativeAI
@@ -40,20 +28,6 @@ except Exception:  # pragma: no cover - optional dependency
 
 class LLMConnectivityError(RuntimeError):
     """Raised when every configured LLM provider fails due to connectivity issues."""
-
-
-def is_gemini_family_provider() -> bool:
-    provider = str(SETTINGS.llm_provider or "").strip().lower()
-    model_name = str(getattr(SETTINGS, "gemini_model", "") or "").strip().lower()
-    gemma_model_name = str(getattr(SETTINGS, "gemma_model", "") or "").strip().lower()
-    ollama_model_name = str(getattr(SETTINGS, "ollama_model", "") or "").strip().lower()
-    return (
-        provider in {"gemini", "google", "google_ai_studio", "google-ai-studio", "gemma", "gemma4", "ollama"}
-        or "gemini" in model_name
-        or "gemma" in gemma_model_name
-        or "gemma" in model_name
-        or "gemma" in ollama_model_name
-    )
 
 
 def parse_json_object(text: Any) -> dict[str, Any]:
@@ -93,12 +67,7 @@ def _provider_candidates() -> list[str]:
         candidates.append("claude")
     if ChatGoogleGenerativeAI is not None and str(os.getenv("GOOGLE_API_KEY") or "").strip():
         candidates.append("gemini")
-    if ChatMistralAI is not None and str(os.getenv("MISTRAL_API_KEY") or "").strip():
-        candidates.append("mistral")
-    if ChatGroq is not None and str(os.getenv("GROQ_API_KEY") or "").strip():
-        candidates.append("groq")
-
-    return candidates or ["gemini", "ollama", "mistral", "groq", "claude"]
+    return candidates or ["gemini", "ollama", "claude"]
 
 
 def _timeout_seconds() -> float:
@@ -172,28 +141,6 @@ def _build_provider_specs() -> list[dict[str, Any]]:
             )
             continue
 
-        if provider == "mistral":
-            if ChatMistralAI is None:
-                specs.append(
-                    {
-                        "name": "mistral",
-                        "factory_error": "Mistral provider requested but `langchain_mistralai` is not installed.",
-                    }
-                )
-                continue
-            specs.append(
-                {
-                    "name": "mistral",
-                    "factory": lambda: ChatMistralAI(
-                        model_name=SETTINGS.mistral_model,
-                        temperature=SETTINGS.temperature,
-                        timeout=int(timeout),
-                        max_retries=0,
-                    ),
-                }
-            )
-            continue
-
         if provider == "ollama":
             if ChatOllama is None:
                 specs.append(
@@ -211,30 +158,6 @@ def _build_provider_specs() -> list[dict[str, Any]]:
                         base_url=SETTINGS.ollama_base_url,
                         temperature=SETTINGS.temperature,
                         num_ctx=SETTINGS.ollama_num_ctx,
-                    ),
-                }
-            )
-            continue
-
-        if provider == "groq":
-            if ChatGroq is None:
-                specs.append(
-                    {
-                        "name": "groq",
-                        "factory_error": "Groq provider requested but `langchain_groq` is not installed.",
-                    }
-                )
-                continue
-            specs.append(
-                {
-                    "name": "groq",
-                    "factory": lambda: ChatGroq(
-                        model=SETTINGS.groq_model,
-                        temperature=SETTINGS.temperature,
-                        timeout=timeout,
-                        max_retries=0,
-                        http_client=httpx.Client(timeout=timeout, trust_env=False),
-                        http_async_client=httpx.AsyncClient(timeout=timeout, trust_env=False),
                     ),
                 }
             )
@@ -336,10 +259,10 @@ def _retry_delay_seconds(exc: Exception, attempt: int, provider: str = "") -> fl
 
 def _format_llm_failure(errors: list[str], connectivity_failures: int) -> str:
     provider_hint = (
-        "Set `LLM_PROVIDER` to `gemini`, `gemma`, `ollama`, `mistral`, `groq`, or `claude`. "
-        "For hosted providers, provide the matching API key (`GOOGLE_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, or `ANTHROPIC_API_KEY`). "
+        "Set `LLM_PROVIDER` to `gemini`, `gemma`, `ollama`, or `claude`. "
+        "For hosted providers, provide the matching API key (`GOOGLE_API_KEY` or `ANTHROPIC_API_KEY`). "
         "For Ollama, set `OLLAMA_MODEL` and `OLLAMA_BASE_URL`. "
-        "Optionally set `GEMINI_MODEL`, `GEMMA_MODEL`, `MISTRAL_MODEL`, `GROQ_MODEL`, or `CLAUDE_MODEL`."
+        "Optionally set `GEMINI_MODEL`, `GEMMA_MODEL`, or `CLAUDE_MODEL`."
     )
     details = " | ".join(errors) if errors else "No provider could be initialized."
     if connectivity_failures:

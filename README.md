@@ -38,7 +38,7 @@ conda activate gea-agent
 Create a local `.env` file in the repository root. Do not commit this file.
 
 ```env
-# LLM provider: auto, claude, gemini, gemma, mistral, groq, or ollama
+# LLM provider: auto, claude, gemini, gemma, ollama
 LLM_PROVIDER=<model_choice>
 
 # Set the key for the provider you use
@@ -46,7 +46,7 @@ ANTHROPIC_API_KEY=<your_key_here>
 GOOGLE_API_KEY=<your_key_here>
 
 # Optional model overrides
-CLAUDE_MODEL=claude-sonnet-4-20250514
+CLAUDE_MODEL=claude-sonnet-5
 GEMINI_MODEL=gemini-2.5-flash
 HALLUCINATION_JUDGE_MODEL=gemini-3.5-flash
 
@@ -169,7 +169,12 @@ The DEG workflow is run by `GEA/dee2_t2d.R` through `Rscript`. Install the requi
 
 ```r
 install.packages(c("BiocManager", "jsonlite", "XML"))
-BiocManager::install(c("getDEE2", "DESeq2"))
+BiocManager::install(c(
+  "getDEE2",
+  "DESeq2",
+  "org.Hs.eg.db",
+  "AnnotationDbi"
+))
 ```
 
 Confirm `RSCRIPT_EXECUTABLE` in `.env` points to `Rscript.exe` on Windows or `Rscript` on macOS/Linux.
@@ -249,3 +254,16 @@ If DEG analysis fails, confirm R package installation, `RSCRIPT_EXECUTABLE`, and
 If LLM calls fail, verify `LLM_PROVIDER` and the matching API key. For Ollama, verify the model is pulled and the Ollama server is running.
 
 If the frontend cannot connect, make sure the backend is running on port `8000` or set `VITE_API_URL` in `frontend/.env`.
+
+### Code usage
+Detailed instructions on how to use the codes are provided. For any queries related to code usage, contact the corresponding author for more information.
+
+### Copyright Notice
+BiologicalDiscoveryAgent code repository is a TCS proprietary resource and should be used for academic purposes only. The contents of this repository should not be used for any commercial purpose without the consent of ALL the authors involved. By downloading and utilizing the scripts, the user consents that any and all Intellectual Property derived from the BiologicalDiscoveryAgent code repository is fully owned by TCS in the associated jurisdictions. BiologicalDiscoveryAgent code repository usage without citation will be considered illegal.
+
+### Citation
+Please cite this article if you use the codes in this repository for your research.
+
+### License: Creative Commons Attribution Non Commercial No Derivatives 4.0 International
+
+

@@ -21,36 +21,29 @@ class Settings:
         env_file = find_dotenv(usecwd=True)
         self.repo_root = Path(env_file).resolve().parent if env_file else Path.cwd().resolve()
 
-        self.llm_provider: str = os.getenv("LLM_PROVIDER", "qwen2.5:7b").strip().lower()
+        self.llm_provider: str = os.getenv("LLM_PROVIDER", "claude").strip().lower()
         print(self.llm_provider)
         self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-        self.gemma_model: str = os.getenv("GEMMA_MODEL", "gemma-4-26b-a4b-it")
-        self.claude_model: str = os.getenv("CLAUDE_MODEL", os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514"))
-        self.ollama_model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b").strip()
+        self.gemma_model: str = os.getenv("GEMMA_MODEL", "gemma4:26b")
+        self.claude_model: str = os.getenv("CLAUDE_MODEL", os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5"))
+        self.ollama_model = os.getenv("OLLAMA_MODEL", "gemma4:26b").strip()
         self.ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
-        self.temperature: float = float(os.getenv("LLM_TEMPERATURE", "0"))
+        self.temperature: float = float(os.getenv("LLM_TEMPERATURE", "1"))
         self.gemma_temperature: float = float(os.getenv("GEMMA_TEMPERATURE", os.getenv("LLM_TEMPERATURE", "1")))
         self.gemma_top_k: int = int(os.getenv("GEMMA_TOP_K", "64"))
         self.gemma_top_p: float = float(os.getenv("GEMMA_TOP_P", "0.95"))
         self.gemma_thinking_level: str = os.getenv("GEMMA_THINKING_LEVEL", "high").strip().lower()
         gemma_max_tokens = os.getenv("GEMMA_MAX_TOKENS", "").strip()
         self.gemma_max_tokens: int | None = int(gemma_max_tokens) if gemma_max_tokens else None
-        self.ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "16384"))
+        self.ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "262144"))
 
-        self.http_timeout_seconds: int = int(os.getenv("HTTP_TIMEOUT_SECONDS", "60"))
+        self.http_timeout_seconds: int = int(os.getenv("HTTP_TIMEOUT_SECONDS", "320"))
         self.http_max_retries: int = int(os.getenv("HTTP_MAX_RETRIES", "3"))
-        self.http_backoff_factor: float = float(os.getenv("HTTP_BACKOFF_FACTOR", "0.5"))
+        self.http_backoff_factor: float = float(os.getenv("HTTP_BACKOFF_FACTOR", "0.2"))
         self.llm_rate_limit_retries: int = int(os.getenv("LLM_RATE_LIMIT_RETRIES", "3"))
         self.llm_rate_limit_backoff_seconds: float = float(os.getenv("LLM_RATE_LIMIT_BACKOFF_SECONDS", "60"))
-        self.llm_rate_limit_max_sleep_seconds: float = float(os.getenv("LLM_RATE_LIMIT_MAX_SLEEP_SECONDS", "90"))
+        self.llm_rate_limit_max_sleep_seconds: float = float(os.getenv("LLM_RATE_LIMIT_MAX_SLEEP_SECONDS", "180"))
         self.gemma_quota_retry_seconds: float = float(os.getenv("GEMMA_QUOTA_RETRY_SECONDS", "60"))
-        self.gemma_tool_output_token_quota: int = int(os.getenv("GEMMA_TOOL_OUTPUT_TOKEN_QUOTA", "16000"))
-        self.gemma_final_synthesis_token_budget: int = int(
-            os.getenv("GEMMA_FINAL_SYNTHESIS_TOKEN_BUDGET", "10000")
-        )
-        self.gemma_token_estimate_chars_per_token: float = float(
-            os.getenv("GEMMA_TOKEN_ESTIMATE_CHARS_PER_TOKEN", "4")
-        )
 
         self.string_required_score: int = int(os.getenv("STRING_REQUIRED_SCORE", "900"))
 
@@ -90,8 +83,6 @@ class Settings:
             os.getenv("STRING_GRAPH_CACHE_PATH", r"string_full_graph.pkl")
         )
         self.string_force_rebuild: bool = os.getenv("STRING_FORCE_REBUILD", "0") == "1"
-
-        self.primekg_csv_path: str = self.resolve_path(os.getenv("PRIMEKG_CSV_PATH", "kg.csv"))
         self.streamlit_draw_graph: bool = os.getenv("STREAMLIT_DRAW_GRAPH", "1") == "1"
 
     def resolve_path(self, raw_path: str) -> str:

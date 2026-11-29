@@ -20,7 +20,7 @@ from gea_agent.tools.enrichr import enrichr_pathways
 from gea_agent.tools.extract_genes import extract_genes_from_text
 from gea_agent.tools.hypothesis import generate_experimental_hypotheses_safe
 from gea_agent.tools.l1000cds2 import query_l1000cds2
-from gea_agent.tools.llm import get_llm, is_gemini_family_provider, parse_json_object
+from gea_agent.tools.llm import get_llm, parse_json_object
 from gea_agent.tools.opentargets import (
     check_gene_disease_association,
     check_gene_list_disease_associations,
@@ -87,7 +87,7 @@ Operational guidance:
 - For stored DEG follow-ups, interpret positive `log2FoldChange` as up-regulated and negative `log2FoldChange` as down-regulated.
 - For DEG requests with SRP or GSE IDs but missing or ambiguous control/test labels, call `srp_metadata` first so the user can select exact cohort labels from DEE2/SRA metadata.
 - If a specialist is used, let the workflow continue through the specialist/final synthesis path rather than answering from partial assumptions.
-- Gemini/Gemma tool-calling rule for DEG requests: when a query contains SRP accessions and no unsupported DEG method/source is requested, call `deg_analysis` and place those accessions in the structured `srp_ids` list instead of leaving them only in prose.
+- Default tool-calling rule for DEG requests: when a query contains SRP accessions and no unsupported DEG method/source is requested, call `deg_analysis` and place those accessions in the structured `srp_ids` list instead of leaving them only in prose.
 - Preferred `deg_analysis` argument shape: `{"srp_ids":["SRP123456"],"control_name":"control cohort","test_name":"test cohort","log2fold":1.0,"padj":0.05,"text":"full user request"}`.
 '''
 
@@ -3195,10 +3195,6 @@ def _build_tool_list_text() -> str:
     return "\n".join(lines)
 
 
-def _is_gemini_family_model() -> bool:
-    return is_gemini_family_provider()
-
-
 def _normalize_srp_ids(value: Any) -> list[str]:
     raw_values: list[Any] = []
     if isinstance(value, dict):
@@ -3249,22 +3245,20 @@ def _build_system_prompt(state: AgentState) -> str:
         "recent_tools": (state.get("tool_history") or [])[-5:],
     }
 
-    gemini_block = ""
-    if _is_gemini_family_model():
-        gemini_block = (
-            "Gemini/Gemma tool-calling instructions:\n"
-            "- Prefer explicit structured tool arguments over leaving values inside prose.\n"
-            "- When DEG analysis is needed and any SRP ID plus exact control/test labels are present in the query or memory, call `deg_analysis` immediately.\n"
-            "- If exact control/test labels are missing, call `srp_metadata` first and include the SRP IDs in `srp_ids` when present; keep the full text when the user supplied GSE IDs so they can be resolved.\n"
-            "- Put SRP IDs in `srp_ids` as an uppercase JSON array such as [\"SRP277202\",\"SRP123456\"].\n"
-            "- Also include `text` with the full user request so downstream normalization can recover cohort labels.\n"
-            "- If cohort labels are uncertain, use empty strings instead of inventing them.\n"
-            "- For stored-memory questions, prefer `memory_lookup`, `state_lookup`, or `memory_slice` over a free-text answer.\n"
-            "- Use `state_lookup` when the user asks what is stored, asks for the value of a field, or asks for counts/lengths of stored variables.\n"
-            "- Use `memory_slice` when the user asks for top N or bottom N items from a stored state field.\n"
-            "- Use `memory_lookup` when the user asks for overlap genes, membership checks, or intersections between stored pathway and DEG results.\n"
-            "- Do not describe the intended tool call in prose when the correct next action is to emit the tool call.\n\n"
-        )
+    tool_routing_block = (
+        "Tool-calling instructions:\n"
+        "- Prefer explicit structured tool arguments over leaving values inside prose.\n"
+        "- When DEG analysis is needed and any SRP ID plus exact control/test labels are present in the query or memory, call `deg_analysis` immediately.\n"
+        "- If exact control/test labels are missing, call `srp_metadata` first and include the SRP IDs in `srp_ids` when present; keep the full text when the user supplied GSE IDs so they can be resolved.\n"
+        "- Put SRP IDs in `srp_ids` as an uppercase JSON array such as [\"SRP277202\",\"SRP123456\"].\n"
+        "- Also include `text` with the full user request so downstream normalization can recover cohort labels.\n"
+        "- If cohort labels are uncertain, use empty strings instead of inventing them.\n"
+        "- For stored-memory questions, prefer `memory_lookup`, `state_lookup`, or `memory_slice` over a free-text answer.\n"
+        "- Use `state_lookup` when the user asks what is stored, asks for the value of a field, or asks for counts/lengths of stored variables.\n"
+        "- Use `memory_slice` when the user asks for top N or bottom N items from a stored state field.\n"
+        "- Use `memory_lookup` when the user asks for overlap genes, membership checks, or intersections between stored pathway and DEG results.\n"
+        "- Do not describe the intended tool call in prose when the correct next action is to emit the tool call.\n\n"
+    )
 
     return (
         "You are the orchestration layer for a gene expression analysis agent.\n"
@@ -3279,7 +3273,7 @@ def _build_system_prompt(state: AgentState) -> str:
         "If the query needs technical analysis, prefer specialist tools over unsupported free-form reasoning.\n\n"
         "Specialist guidance:\n"
         f"{TOOL_USE_INSTRUCTIONS}\n\n"
-        f"{gemini_block}"
+        f"{tool_routing_block}"
         "Available tools and what they do:\n"
         f"{_build_tool_list_text()}\n\n"
         f"Current user query: {query}\n"
